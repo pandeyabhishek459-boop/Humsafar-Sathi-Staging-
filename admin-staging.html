@@ -1,1 +1,319 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Humsafar Sathi | Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--maroon:#741b38;--dark:#421020;--cream:#fffaf2;--line:#eadbd8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:#38262b;font-family:system-ui,-apple-system,sans-serif}
+header{background:var(--dark);color:#fff;padding:20px;text-align:center}
+main{max-width:980px;margin:24px auto;padding:0 14px}
+.card,.item{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+input,button{font:inherit;padding:12px;border-radius:9px;border:1px solid #ddd;width:100%;margin:6px 0}
+button{background:var(--maroon);color:#fff;border:0;font-weight:700;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.danger{background:#8d2525}.secondary{background:#76515d}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row button{flex:1;min-width:120px}
+.muted{color:#6d5a5f;font-size:13px}
+.item{margin:12px 0}.item h3{margin:0 0 8px;color:var(--maroon)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.hidden{display:none!important}a{color:var(--maroon)}
+.notice{background:#fff5df;border:1px solid #e9d6a8;padding:12px;border-radius:9px}
+.status{min-height:1.5em}
+</style>
+</head>
+<body>
+<header><h2>♥ Humsafar Sathi — Admin</h2><div>सुरक्षित Admin Approval पैनल</div></header>
+<main>
+<section class="card" id="loginCard">
+<h3>Admin ईमेल सत्यापन</h3>
+<p class="muted">यहाँ केवल पहले से बनाए गए और सर्वर पर Admin अधिकार दिए गए खाते प्रवेश कर सकते हैं। इस पेज से नया खाता नहीं बनाया जाएगा।</p>
+<label for="email">Admin ईमेल</label>
+<input id="email" type="email" maxlength="254" autocomplete="email" placeholder="Admin ईमेल" required>
+<button id="sendBtn" type="button">OTP भेजें</button>
+<div id="otpArea" class="hidden">
+<label for="otp">ईमेल OTP</label>
+<input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6 अंकों का ईमेल OTP">
+<button id="verifyBtn" type="button">सत्यापित करें</button>
+</div>
+<p id="authMsg" class="status" aria-live="polite"></p>
+</section>
+
+<section class="card hidden" id="dashboard">
+<div class="row">
+<h3 style="flex:2">Pending Registrations</h3>
+<button id="refreshBtn" type="button" style="flex:1">रीफ्रेश</button>
+<button id="matchingToggle" type="button" class="secondary" style="flex:1">Matching Review</button>
+<button id="contactToggle" type="button" class="secondary" style="flex:1">Contact Inbox</button>
+<button id="logoutBtn" type="button" class="secondary" style="flex:1">लॉगआउट</button>
+</div>
+<p id="dashMsg" class="status" aria-live="polite"></p>
+<div id="records"></div>
+</section>
+
+<section class="card hidden" id="matchingPanel">
+  <div class="row"><h3 style="flex:2">Internal Matching Review</h3><button id="matchingRefresh" type="button" style="flex:1">Matches लोड करें</button></div>
+  <p class="muted">यहाँ स्कोर केवल Admin के लिए हैं। किसी सदस्य को दूसरे सदस्य का नाम, Member ID, संपर्क या प्रतिशत साझा न करें। दोनों सदस्यों से अलग-अलग स्पष्ट सहमति मिलने के बाद ही परिचय की अनुमति दें।</p>
+  <div class="grid"><div><label for="matchingThreshold">Minimum Match Score (%)</label><input id="matchingThreshold" type="number" min="0" max="100" step="1"><button type="button" id="saveThreshold">Threshold सेव करें</button></div><div class="notice">Threshold केवल Admin बदल सकता है। इसे Staging test data पर जाँचकर ही तय करें।</div></div>
+  <div class="notice"><b>Matching Retry</b><p class="muted">यदि किसी Approved प्रोफाइल की Automatic Matching असफल हुई हो, तो उसका Registration ID डालकर Admin retry कर सकता है। केवल Approved, 18+ और Matching Consent वाले प्रोफाइल स्वीकार होंगे।</p><div class="row"><input id="retryRegistrationId" inputmode="numeric" pattern="[0-9]+" placeholder="Registration ID" aria-label="Registration ID"><button type="button" id="retryMatchingBtn">Matching दोबारा चलाएँ</button></div></div>
+  <label for="matchStatusFilter">स्थिति</label>
+  <select id="matchStatusFilter"><option value="pending_review">Pending Review</option><option value="reviewed">Reviewed</option><option value="closed">Closed</option><option value="blocked">Blocked</option></select>
+  <p id="matchingMsg" class="status" aria-live="polite"></p><div id="matches"></div>
+</section>
+
+<section class="card hidden" id="contactPanel">
+  <div class="row"><h3 style="flex:2">Contact Us Inbox</h3><button id="contactRefresh" type="button" style="flex:1">Messages लोड करें</button></div>
+  <label for="contactStatusFilter">स्थिति</label>
+  <select id="contactStatusFilter"><option value="new">New</option><option value="read">Read</option><option value="resolved">Resolved</option><option value="spam">Spam</option><option value="all">All</option></select>
+  <p id="contactInboxMsg" class="status" aria-live="polite"></p><div id="contactMessages"></div>
+</section>
+</main>
+
+<script>
+"use strict";
+const SUPABASE_URL="https://hozvxspxnzdcbcanhxom.supabase.co";
+const SUPABASE_KEY="sb_publishable_J5Tug3LtJNWlmGPlGFtsHA_9IsN5OIO";
+const sb=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=id=>document.getElementById(id);
+const say=(id,message)=>{$(id).textContent=String(message??"")};
+const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
+
+async function callAdmin(action,payload={}){
+  if(!sb)throw new Error("Supabase कनेक्शन उपलब्ध नहीं है।");
+  const {data,error}=await sb.functions.invoke("admin-registration-management",{
+    body:{action,...payload}
+  });
+  if(error)throw error;
+  if(!data||data.ok!==true)throw new Error(data?.error||"Admin अनुरोध पूरा नहीं हुआ।");
+  return data;
+}
+
+async function callMatching(action,payload={}){
+  if(!sb)throw new Error("Supabase कनेक्शन उपलब्ध नहीं है।");
+  const {data,error}=await sb.functions.invoke("matching-engine",{body:{action,...payload}});
+  if(error)throw error;
+  if(!data||data.ok!==true)throw new Error(data?.error||"Matching अनुरोध पूरा नहीं हुआ।");
+  return data;
+}
+
+async function loadMatches(){
+  const status=$("matchStatusFilter").value;
+  $("matchingRefresh").disabled=true;$("matches").replaceChildren();say("matchingMsg","Matching records सुरक्षित सर्वर से लोड हो रहे हैं...");
+  try{
+    const data=await callMatching("list_matches",{status});
+    const rows=Array.isArray(data.matches)?data.matches:[];
+    if(!rows.length){say("matchingMsg","इस स्थिति में कोई Match रिकॉर्ड नहीं है।");return}
+    say("matchingMsg",`${rows.length} आंतरिक रिकॉर्ड दिखाए जा रहे हैं।`);
+    for(const m of rows){
+      const a=m.profile_a||{},b=m.profile_b||{};
+      const article=document.createElement("article");article.className="item";
+      article.innerHTML=`<h3>Internal Match #${esc(m.id)} — ${m.mutual_eligible?"Mutual Eligible":"One-way / Review"}</h3><div class="grid"><div><b>Profile A:</b> ${esc(a.name)} (${esc(a.member_id)}) · उम्र ${esc(a.age)} · ${esc(a.gender)}</div><div><b>Profile B:</b> ${esc(b.name)} (${esc(b.member_id)}) · उम्र ${esc(b.age)} · ${esc(b.gender)}</div><div><b>A → B:</b> ${esc(m.score_a_to_b)}% · ${m.eligible_a_to_b?"Eligible":"Not eligible"}</div><div><b>B → A:</b> ${esc(m.score_b_to_a)}% · ${m.eligible_b_to_a?"Eligible":"Not eligible"}</div><div><b>दोनों दिशाएँ:</b> ${m.mutual_eligible?"हाँ":"नहीं"}</div><div><b>स्थिति:</b> ${esc(m.status)}</div></div><div class="notice"><b>सदस्य सहमति केवल <a href="member-consent-staging.html" target="_blank" rel="noopener">Member Consent Portal</a> से दर्ज होगी।</b><div class="muted">Member Consent Portal और authenticated consent endpoint Staging candidate में उपलब्ध हैं; इन्हें deploy और E2E verify किए बिना किसी सदस्य की सहमति मान्य न करें। Admin किसी सदस्य की ओर से निर्णय दर्ज नहीं कर सकता। दोनों सदस्यों की स्वतंत्र सहमति तथा release-point enforcement सत्यापित होने तक परिचय और संपर्क विवरण साझा न करें। Contacting, Mutual Consent और Introduced अवस्थाएँ फिलहाल बंद हैं।</div></div><div class="row"><button type="button" data-match-status="reviewed" data-match-id="${esc(m.id)}">Reviewed</button><button type="button" class="danger" data-match-status="closed" data-match-id="${esc(m.id)}">Close</button></div>`;
+      $("matches").appendChild(article);
+    }
+  }catch(error){say("matchingMsg","Matching records नहीं मिले: "+(error?.message||"त्रुटि"))}
+  finally{$("matchingRefresh").disabled=false}
+}
+
+async function loadMatchingSettings(){
+  try{const result=await callMatching("get_settings");$("matchingThreshold").value=String(result.minimum_score)}
+  catch(error){say("matchingMsg","Threshold लोड नहीं हुआ: "+(error?.message||"त्रुटि"))}
+}
+async function loadContacts(){
+  const status=$("contactStatusFilter").value;
+  $("contactRefresh").disabled=true;$("contactMessages").replaceChildren();say("contactInboxMsg","Contact messages सुरक्षित सर्वर से लोड हो रहे हैं...");
+  try{
+    const result=await callAdmin("list_contacts",{status});const rows=Array.isArray(result.messages)?result.messages:[];
+    if(!rows.length){say("contactInboxMsg","इस स्थिति में कोई संदेश नहीं है।");return}
+    say("contactInboxMsg",`${rows.length} संदेश दिखाए जा रहे हैं।`);
+    for(const m of rows){
+      const article=document.createElement("article");article.className="item";
+      article.innerHTML=`<h3>Contact #${esc(m.id)} — ${esc(m.category)}</h3><div class="grid"><div><b>नाम:</b> ${esc(m.full_name)}</div><div><b>ईमेल:</b> ${esc(m.email)}</div><div><b>मोबाइल:</b> ${esc(m.mobile||"—")}</div><div><b>तारीख:</b> ${esc(m.created_at?new Date(m.created_at).toLocaleString("hi-IN"):"—")}</div><div><b>स्थिति:</b> ${esc(m.status)}</div></div><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.message)}</p><div class="row"><button type="button" data-contact-id="${esc(m.id)}" data-contact-status="read">Read</button><button type="button" data-contact-id="${esc(m.id)}" data-contact-status="resolved">Resolved</button><button type="button" class="danger" data-contact-id="${esc(m.id)}" data-contact-status="spam">Spam</button></div>`;
+      $("contactMessages").appendChild(article);
+    }
+  }catch(error){say("contactInboxMsg","Messages नहीं मिले: "+(error?.message||"त्रुटि"))}
+  finally{$("contactRefresh").disabled=false}
+}
+
+function showDashboard(preloaded=null){
+  $("loginCard").classList.add("hidden");
+  $("dashboard").classList.remove("hidden");
+  loadRecords(preloaded);
+}
+
+async function loadRecords(preloaded=null){
+  $("refreshBtn").disabled=true;
+  say("dashMsg","रिकॉर्ड सुरक्षित सर्वर से लोड हो रहे हैं...");
+  $("records").replaceChildren();
+  try{
+    const result=preloaded||await callAdmin("list_pending");
+    const rows=Array.isArray(result.records)?result.records:[];
+    if(!rows.length){say("dashMsg","अभी कोई Pending Registration नहीं है।");return}
+    say("dashMsg",`${rows.length} Pending रिकॉर्ड दिखाए जा रहे हैं।`);
+    for(const r of rows){
+      const id=String(r.id??"");
+      let photoUrl="";
+      try{
+        const candidate=new URL(typeof r.signed_photo_url==="string"?r.signed_photo_url:"");
+        if(candidate.protocol==="https:"&&candidate.origin===new URL(SUPABASE_URL).origin&&candidate.pathname.startsWith("/storage/v1/object/sign/profile-photos/")){
+          photoUrl=candidate.href;
+        }
+      }catch{photoUrl=""}
+      const el=document.createElement("article");
+      el.className="item";
+      const family=[r.father_occupation,r.mother_occupation,r.siblings].filter(Boolean).join("; ");
+      const traits=[...(Array.isArray(r.personality_traits)?r.personality_traits:[]),r.personality_other].filter(Boolean).join(", ");
+      const interests=[...(Array.isArray(r.interests)?r.interests:[]),r.interests_other].filter(Boolean).join(", ");
+      const location=[r.city,r.district,r.state,r.country].filter(Boolean).join(", ");
+      const submitted=r.created_at?new Date(r.created_at).toLocaleString("hi-IN"):"—";
+      el.innerHTML=`
+        <h3>Registration #${esc(id)} — ${esc(r.name)}</h3>
+        <div class="grid">
+          <div><b>उम्र:</b> ${esc(r.age)} | <b>लिंग:</b> ${esc(r.gender)}</div>
+          <div><b>मोबाइल:</b> ${esc(r.mobile)}</div>
+          <div><b>स्थान:</b> ${esc(location||"—")}</div>
+          <div><b>शिक्षा:</b> ${esc(r.education)} | <b>काम:</b> ${esc(r.occupation)}</div>
+          <div><b>आय:</b> ${esc(r.annual_income)} | <b>वैवाहिक स्थिति:</b> ${esc(r.marital_status)}</div>
+          <div><b>परिवार:</b> ${esc(family||"—")}</div>
+          <div><b>धर्म/समुदाय:</b> ${esc([r.religion,r.caste,r.sub_caste,r.gotra].filter(Boolean).join(" / ")||"—")}</div>
+          <div><b>व्यक्तित्व:</b> ${esc(traits||"—")}</div>
+          <div><b>रुचियाँ:</b> ${esc(interests||"—")}</div>
+          <div><b>विवरण:</b> ${esc(r.bio_extra||r.partner_expectations||"—")}</div>
+          <div><b>जमा:</b> ${esc(submitted)}</div>
+        </div>
+        ${photoUrl?`<p><a href="${esc(photoUrl)}" target="_blank" rel="noopener noreferrer">निजी फोटो देखें (सीमित समय का लिंक)</a></p>`:""}
+        <div class="row">
+          <button type="button" data-action="approved" data-id="${esc(id)}">Approve</button>
+          <button type="button" class="danger" data-action="rejected" data-id="${esc(id)}">Reject</button>
+        </div>`;
+      $("records").appendChild(el);
+    }
+  }catch(error){
+    say("dashMsg","रिकॉर्ड नहीं मिले: "+(error?.message||"अज्ञात त्रुटि"));
+  }finally{$("refreshBtn").disabled=false}
+}
+
+$("sendBtn").addEventListener("click",async()=>{
+  const email=$("email").value.trim().toLowerCase();
+  if(!email||!$("email").checkValidity()){say("authMsg","सही Admin ईमेल लिखें।");return}
+  $("sendBtn").disabled=true;
+  try{
+    const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:false}});
+    if(error)throw error;
+    $("otpArea").classList.remove("hidden");
+    say("authMsg","यदि यह पहले से मौजूद खाता है, तो OTP भेज दिया गया है।");
+  }catch(error){say("authMsg","OTP अनुरोध पूरा नहीं हुआ: "+(error?.message||"त्रुटि"))}
+  finally{$("sendBtn").disabled=false}
+});
+
+$("verifyBtn").addEventListener("click",async()=>{
+  const email=$("email").value.trim().toLowerCase();
+  const token=$("otp").value.trim();
+  if(!/^\d{6}$/.test(token)){say("authMsg","ईमेल में आया 6 अंकों का OTP दर्ज करें।");return}
+  $("verifyBtn").disabled=true;
+  try{
+    const {error}=await sb.auth.verifyOtp({email,token,type:"email"});
+    if(error)throw error;
+    // Authorization is enforced by the Edge Function, not by browser-side email/role checks.
+    const result=await callAdmin("list_pending");
+    say("authMsg","Admin सत्यापन सफल।");
+    showDashboard(result);
+  }catch(error){
+    await sb.auth.signOut();
+    say("authMsg","प्रवेश अस्वीकृत या सत्यापन विफल: "+(error?.message||"त्रुटि"));
+  }finally{$("verifyBtn").disabled=false}
+});
+
+$("matchingToggle").addEventListener("click",()=>{
+  $("matchingPanel").classList.toggle("hidden");
+  if(!$("matchingPanel").classList.contains("hidden")){loadMatches();loadMatchingSettings();}
+});
+$("matchingRefresh").addEventListener("click",loadMatches);
+$("retryMatchingBtn").addEventListener("click",async()=>{
+  const registrationId=$("retryRegistrationId").value.trim();
+  if(!/^[1-9][0-9]{0,18}$/.test(registrationId)){say("matchingMsg","सही Registration ID दर्ज करें।");return}
+  if(!confirm(`Registration #${registrationId} की Matching दोबारा चलाएँ?`))return;
+  $("retryMatchingBtn").disabled=true;
+  try{const result=await callAdmin("retry_matching",{registration_id:registrationId});say("matchingMsg",`Matching Retry सफल। जाँचे गए प्रोफाइल: ${result.processed}; Eligible Pairs: ${result.eligible_pairs}.`);await loadMatches()}
+  catch(error){say("matchingMsg","Matching Retry असफल: "+(error?.message||"त्रुटि"))}
+  finally{$("retryMatchingBtn").disabled=false}
+});
+$("matchStatusFilter").addEventListener("change",loadMatches);
+$("saveThreshold").addEventListener("click",async()=>{
+  const value=Number($("matchingThreshold").value);
+  if(!Number.isFinite(value)||value<0||value>100){say("matchingMsg","Threshold 0 से 100 के बीच रखें।");return}
+  try{const result=await callMatching("update_threshold",{minimum_score:value});say("matchingMsg",`नया Matching Threshold ${result.minimum_score}% सेव हुआ।`)}
+  catch(error){say("matchingMsg","Threshold सेव नहीं हुआ: "+(error?.message||"त्रुटि"))}
+});
+$("contactToggle").addEventListener("click",()=>{
+  $("contactPanel").classList.toggle("hidden");
+  if(!$("contactPanel").classList.contains("hidden"))loadContacts();
+});
+$("contactRefresh").addEventListener("click",loadContacts);
+$("contactStatusFilter").addEventListener("change",loadContacts);
+$("contactMessages").addEventListener("click",async event=>{
+  const button=event.target.closest("button[data-contact-id]");if(!button)return;
+  button.disabled=true;
+  try{await callAdmin("update_contact_status",{message_id:button.dataset.contactId,status:button.dataset.contactStatus});await loadContacts()}
+  catch(error){say("contactInboxMsg","स्थिति अपडेट नहीं हुई: "+(error?.message||"त्रुटि"));button.disabled=false}
+});
+$("matches").addEventListener("click",async event=>{
+  const statusButton=event.target.closest("button[data-match-status]");
+  if(statusButton){
+    const matchId=statusButton.dataset.matchId,status=statusButton.dataset.matchStatus;
+    if(!confirm(`Match #${matchId} की स्थिति ${status} करें?`))return;
+    statusButton.disabled=true;
+    try{await callMatching("update_match_status",{match_id:matchId,status});await loadMatches()}
+    catch(error){say("matchingMsg","स्थिति अपडेट नहीं हुई: "+(error?.message||"त्रुटि"));statusButton.disabled=false}
+  }
+});
+
+$("refreshBtn").addEventListener("click",()=>loadRecords());
+$("logoutBtn").addEventListener("click",async()=>{await sb.auth.signOut();location.reload()});
+
+$("records").addEventListener("click",async event=>{
+  const button=event.target.closest("button[data-action]");
+  if(!button)return;
+  const id=button.dataset.id;
+  const status=button.dataset.action;
+  if(!id||!["approved","rejected"].includes(status))return;
+  if(!confirm(`क्या Registration #${id} को ${status==="approved"?"Approve":"Reject"} करना है?`))return;
+  button.disabled=true;
+  try{
+    await callAdmin("update_status",{registration_id:id,status});
+    say("dashMsg",`Registration #${id} की स्थिति अपडेट हो गई।`);
+    await loadRecords();
+  }catch(error){
+    say("dashMsg","स्थिति अपडेट नहीं हुई: "+(error?.message||"त्रुटि"));
+    button.disabled=false;
+  }
+});
+
+if(!sb){
+  $("sendBtn").disabled=true;
+  say("authMsg","Supabase JS लोड नहीं हुआ। इंटरनेट कनेक्शन जाँचें।");
+}else{
+  // One initialization path only. OTP verification handles its own session and list response.
+  sb.auth.getSession().then(async({data,error})=>{
+    if(error){say("authMsg","लॉगिन स्थिति प्राप्त नहीं हुई। पेज रीफ्रेश करें।");return}
+    if(!data?.session)return;
+    try{
+      const result=await callAdmin("list_pending");
+      showDashboard(result);
+    }catch(error){
+      await sb.auth.signOut();
+      $("dashboard").classList.add("hidden");
+      $("loginCard").classList.remove("hidden");
+      say("authMsg","इस खाते को Admin अधिकार नहीं मिले हैं।");
+    }
+  });
+}
+</script>
+</body>
+</html>
 
